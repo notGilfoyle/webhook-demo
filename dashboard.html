@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Webhook Inspector</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'SF Mono', 'Menlo', 'Consolas', monospace;
+      background: #0d1117;
+      color: #c9d1d9;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: #161b22;
+      border-bottom: 1px solid #30363d;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+
+    header h1 { font-size: 15px; color: #e6edf3; letter-spacing: 0.5px; }
+
+    .badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 10px;
+      background: #21262d;
+      color: #8b949e;
+    }
+
+    #connection-status {
+      margin-left: auto;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #f85149;
+    }
+    .dot.connected { background: #3fb950; animation: pulse 2s infinite; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 280px 1fr 360px;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ── Left panel: controls ── */
+    .controls {
+      background: #161b22;
+      border-right: 1px solid #30363d;
+      padding: 16px;
+      overflow-y: auto;
+    }
+
+    .controls h2 { font-size: 11px; color: #8b949e; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; }
+
+    .section { margin-bottom: 24px; }
+
+    .event-select {
+      width: 100%;
+      background: #21262d;
+      border: 1px solid #30363d;
+      color: #c9d1d9;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 12px;
+      margin-bottom: 10px;
+      cursor: pointer;
+    }
+
+    .btn {
+      display: block;
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      background: #21262d;
+      color: #c9d1d9;
+      font-family: inherit;
+      font-size: 12px;
+      cursor: pointer;
+      margin-bottom: 8px;
+      text-align: left;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .btn:hover { background: #2d333b; border-color: #6e7681; }
+
+    .btn-normal { border-color: #1f6feb; color: #58a6ff; }
+    .btn-normal:hover { background: #1f2f45; }
+    .btn-danger { border-color: #da3633; color: #f85149; }
+    .btn-danger:hover { background: #3a1c1c; }
+    .btn-warning { border-color: #9e6a03; color: #d29922; }
+    .btn-warning:hover { background: #2e2007; }
+    .btn-purple { border-color: #6e40c9; color: #a371f7; }
+    .btn-purple:hover { background: #1e1535; }
+
+    .btn small { display: block; color: #8b949e; font-size: 10px; margin-top: 2px; }
+
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .stat-card {
+      background: #21262d;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 10px;
+      text-align: center;
+    }
+
+    .stat-card .num { font-size: 22px; font-weight: bold; color: #e6edf3; }
+    .stat-card .label { font-size: 10px; color: #8b949e; margin-top: 2px; }
+
+    /* ── Center panel: event list ── */
+    .event-list-panel {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      padding: 10px 16px;
+      border-bottom: 1px solid #30363d;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+      background: #0d1117;
+    }
+
+    .panel-header span { font-size: 12px; color: #8b949e; }
+
+    .filter-bar {
+      display: flex;
+      gap: 6px;
+    }
+
+    .filter-btn {
+      font-size: 10px;
+      padding: 2px 8px;
+      border-radius: 10px;
+      border: 1px solid #30363d;
+      background: transparent;
+      color: #8b949e;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .filter-btn.active { background: #21262d; color: #c9d1d9; border-color: #6e7681; }
+    .filter-btn.f-processed.active { border-color: #3fb950; color: #3fb950; }
+    .filter-btn.f-rejected.active { border-color: #f85149; color: #f85149; }
+    .filter-btn.f-duplicate.active { border-color: #d29922; color: #d29922; }
+
+    #clear-btn {
+      margin-left: auto;
+      font-size: 10px;
+      padding: 2px 8px;
+      border-radius: 4px;
+      border: 1px solid #30363d;
+      background: transparent;
+      color: #8b949e;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    #event-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+    }
+
+    .event-item {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 10px 14px;
+      margin-bottom: 6px;
+      cursor: pointer;
+      transition: border-color 0.15s;
+      border-left: 3px solid transparent;
+    }
+
+    .event-item:hover { border-color: #6e7681; }
+    .event-item.selected { border-color: #58a6ff !important; background: #1a2332; }
+    .event-item.status-processed { border-left-color: #3fb950; }
+    .event-item.status-rejected  { border-left-color: #f85149; }
+    .event-item.status-duplicate { border-left-color: #d29922; }
+
+    .event-item .row1 { display: flex; align-items: center; gap: 8px; }
+
+    .status-pill {
+      font-size: 9px;
+      padding: 1px 6px;
+      border-radius: 8px;
+      text-transform: uppercase;
+      font-weight: bold;
+      letter-spacing: 0.5px;
+      flex-shrink: 0;
+    }
+    .pill-processed { background: #033a16; color: #3fb950; }
+    .pill-rejected  { background: #3d0f0e; color: #f85149; }
+    .pill-duplicate { background: #2e2007; color: #d29922; }
+
+    .event-type { font-size: 12px; color: #58a6ff; flex: 1; }
+    .event-time { font-size: 10px; color: #8b949e; }
+
+    .event-item .row2 { margin-top: 4px; font-size: 10px; color: #8b949e; }
+
+    /* ── Right panel: event detail ── */
+    .detail-panel {
+      border-left: 1px solid #30363d;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .detail-panel .panel-header { background: #161b22; }
+
+    #detail-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      font-size: 12px;
+    }
+
+    .empty-state {
+      color: #8b949e;
+      text-align: center;
+      margin-top: 60px;
+      line-height: 1.8;
+    }
+
+    .detail-section { margin-bottom: 20px; }
+    .detail-section h3 { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: #8b949e; margin-bottom: 8px; }
+
+    .meta-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid #21262d; font-size: 11px; }
+    .meta-row .key { color: #8b949e; }
+    .meta-row .val { color: #c9d1d9; }
+
+    pre {
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 12px;
+      font-size: 11px;
+      overflow-x: auto;
+      line-height: 1.6;
+      color: #c9d1d9;
+    }
+
+    .key-color { color: #79c0ff; }
+    .string-color { color: #a5d6ff; }
+    .number-color { color: #ffa657; }
+    .bool-color { color: #ff7b72; }
+    .null-color { color: #8b949e; }
+
+    .flash {
+      animation: flash-in 0.4s ease;
+    }
+
+    @keyframes flash-in {
+      0%   { background: #1f3a5f; }
+      100% { background: #161b22; }
+    }
+
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #30363d; border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>⚡ Webhook Inspector</h1>
+  <span class="badge">receiver :8001</span>
+  <span class="badge">sender :8000</span>
+  <div id="connection-status">
+    <div class="dot" id="dot"></div>
+    <span id="status-text">Connecting…</span>
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- Controls -->
+  <aside class="controls">
+    <div class="section">
+      <h2>Stats</h2>
+      <div class="stats">
+        <div class="stat-card"><div class="num" id="stat-total">0</div><div class="label">Total</div></div>
+        <div class="stat-card"><div class="num" id="stat-processed" style="color:#3fb950">0</div><div class="label">Processed</div></div>
+        <div class="stat-card"><div class="num" id="stat-rejected" style="color:#f85149">0</div><div class="label">Rejected</div></div>
+        <div class="stat-card"><div class="num" id="stat-duplicate" style="color:#d29922">0</div><div class="label">Duplicate</div></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>Fire an Event</h2>
+      <select class="event-select" id="event-type-select">
+        <option value="order.created">order.created</option>
+        <option value="payment.succeeded">payment.succeeded</option>
+        <option value="user.signup">user.signup</option>
+        <option value="subscription.cancelled">subscription.cancelled</option>
+        <option value="shipment.dispatched">shipment.dispatched</option>
+      </select>
+
+      <button class="btn btn-normal" onclick="sendEvent()">
+        ▶ Send Event
+        <small>Valid signature — will be processed</small>
+      </button>
+
+      <button class="btn btn-danger" onclick="sendBadSig()">
+        ✕ Send Bad Signature
+        <small>Wrong secret — receiver rejects it</small>
+      </button>
+
+      <button class="btn btn-warning" onclick="sendDuplicate()">
+        ⟳ Send Duplicate
+        <small>Same event ID twice — deduplication</small>
+      </button>
+
+      <button class="btn btn-purple" onclick="sendBurst()">
+        ⚡ Fire All Event Types
+        <small>One of each — rapid burst</small>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Event list -->
+  <div class="event-list-panel">
+    <div class="panel-header">
+      <span>Events</span>
+      <div class="filter-bar">
+        <button class="filter-btn f-all active" onclick="setFilter('all', this)">All</button>
+        <button class="filter-btn f-processed" onclick="setFilter('processed', this)">Processed</button>
+        <button class="filter-btn f-rejected" onclick="setFilter('rejected', this)">Rejected</button>
+        <button class="filter-btn f-duplicate" onclick="setFilter('duplicate', this)">Duplicate</button>
+      </div>
+      <button id="clear-btn" onclick="clearEvents()">Clear</button>
+    </div>
+    <div id="event-list">
+      <div class="empty-state">No events yet.<br>Fire one using the controls →</div>
+    </div>
+  </div>
+
+  <!-- Detail panel -->
+  <div class="detail-panel">
+    <div class="panel-header">
+      <span>Event Detail</span>
+    </div>
+    <div id="detail-content">
+      <div class="empty-state">Click an event<br>to inspect it here.</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const SENDER = 'http://localhost:8000';
+  const RECEIVER = 'http://localhost:8001';
+
+  let allEvents = [];
+  let activeFilter = 'all';
+  let selectedId = null;
+  let stats = { total: 0, processed: 0, rejected: 0, duplicate: 0 };
+
+  // ── SSE connection ──
+  function connect() {
+    const es = new EventSource(`${RECEIVER}/events`);
+    es.onopen = () => {
+      document.getElementById('dot').classList.add('connected');
+      document.getElementById('status-text').textContent = 'Live';
+    };
+    es.onmessage = (e) => {
+      const event = JSON.parse(e.data);
+      addEvent(event);
+    };
+    es.onerror = () => {
+      document.getElementById('dot').classList.remove('connected');
+      document.getElementById('status-text').textContent = 'Reconnecting…';
+    };
+  }
+
+  // ── Event management ──
+  function addEvent(event) {
+    // Replace if already exists (e.g. re-received on reconnect)
+    const idx = allEvents.findIndex(e => e.id === event.id);
+    if (idx !== -1) {
+      allEvents[idx] = event;
+    } else {
+      allEvents.unshift(event);
+      stats.total++;
+      if (event.status === 'processed') stats.processed++;
+      else if (event.status === 'rejected') stats.rejected++;
+      else if (event.status === 'duplicate') stats.duplicate++;
+      updateStats();
+    }
+    renderList();
+    if (selectedId === event.id) renderDetail(event);
+  }
+
+  function updateStats() {
+    document.getElementById('stat-total').textContent = stats.total;
+    document.getElementById('stat-processed').textContent = stats.processed;
+    document.getElementById('stat-rejected').textContent = stats.rejected;
+    document.getElementById('stat-duplicate').textContent = stats.duplicate;
+  }
+
+  function setFilter(filter, btn) {
+    activeFilter = filter;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderList();
+  }
+
+  function clearEvents() {
+    allEvents = [];
+    stats = { total: 0, processed: 0, rejected: 0, duplicate: 0 };
+    selectedId = null;
+    updateStats();
+    renderList();
+    document.getElementById('detail-content').innerHTML = '<div class="empty-state">Click an event<br>to inspect it here.</div>';
+  }
+
+  function renderList() {
+    const list = document.getElementById('event-list');
+    const filtered = activeFilter === 'all' ? allEvents : allEvents.filter(e => e.status === activeFilter);
+
+    if (filtered.length === 0) {
+      list.innerHTML = '<div class="empty-state">No events yet.<br>Fire one using the controls →</div>';
+      return;
+    }
+
+    list.innerHTML = filtered.map(ev => {
+      const type = ev.payload?.data?.type || ev.payload?.type || '—';
+      const time = new Date(ev.received_at * 1000).toLocaleTimeString();
+      const selected = ev.id === selectedId ? ' selected' : '';
+      const reason = ev.reason ? `<div class="row2">${ev.reason}</div>` : `<div class="row2">event_id: ${ev.event_id || '—'}</div>`;
+      return `
+        <div class="event-item status-${ev.status}${selected} flash" onclick="selectEvent('${ev.id}')">
+          <div class="row1">
+            <span class="status-pill pill-${ev.status}">${ev.status}</span>
+            <span class="event-type">${type}</span>
+            <span class="event-time">${time}</span>
+          </div>
+          ${reason}
+        </div>`;
+    }).join('');
+  }
+
+  function selectEvent(id) {
+    selectedId = id;
+    const event = allEvents.find(e => e.id === id);
+    renderList();
+    if (event) renderDetail(event);
+  }
+
+  function renderDetail(ev) {
+    const type = ev.payload?.data?.type || ev.payload?.type || 'unknown';
+    const time = new Date(ev.received_at * 1000).toLocaleTimeString();
+
+    const statusColors = { processed: '#3fb950', rejected: '#f85149', duplicate: '#d29922' };
+    const color = statusColors[ev.status] || '#c9d1d9';
+
+    document.getElementById('detail-content').innerHTML = `
+      <div class="detail-section">
+        <h3>Metadata</h3>
+        <div class="meta-row"><span class="key">Status</span><span class="val" style="color:${color}">${ev.status}</span></div>
+        <div class="meta-row"><span class="key">Event ID</span><span class="val">${ev.event_id || '—'}</span></div>
+        <div class="meta-row"><span class="key">Received At</span><span class="val">${time}</span></div>
+        ${ev.reason ? `<div class="meta-row"><span class="key">Reason</span><span class="val" style="color:${color}">${ev.reason}</span></div>` : ''}
+      </div>
+      ${ev.payload ? `
+      <div class="detail-section">
+        <h3>Payload</h3>
+        <pre>${syntaxHighlight(ev.payload)}</pre>
+      </div>` : ''}
+    `;
+  }
+
+  function syntaxHighlight(json) {
+    const str = JSON.stringify(json, null, 2);
+    return str.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, (match) => {
+      let cls = 'number-color';
+      if (/^"/.test(match)) cls = /:$/.test(match) ? 'key-color' : 'string-color';
+      else if (/true|false/.test(match)) cls = 'bool-color';
+      else if (/null/.test(match)) cls = 'null-color';
+      return `<span class="${cls}">${match}</span>`;
+    });
+  }
+
+  // ── Sender API calls ──
+  function getEventType() {
+    return document.getElementById('event-type-select').value;
+  }
+
+  async function sendEvent() {
+    await fetch(`${SENDER}/send/${getEventType()}`, { method: 'POST' });
+  }
+
+  async function sendBadSig() {
+    await fetch(`${SENDER}/send-bad-signature/${getEventType()}`, { method: 'POST' });
+  }
+
+  async function sendDuplicate() {
+    await fetch(`${SENDER}/send-duplicate/${getEventType()}`, { method: 'POST' });
+  }
+
+  async function sendBurst() {
+    await fetch(`${SENDER}/send-burst`, { method: 'POST' });
+  }
+
+  connect();
+</script>
+</body>
+</html>
